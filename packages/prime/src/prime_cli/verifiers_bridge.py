@@ -947,6 +947,8 @@ def run_eval_passthrough(
     *,
     skip_upload: bool,
     env_path: Optional[str],
+    project_id: Optional[str] = None,
+    use_active_project: bool = True,
 ) -> None:
     plugin = load_verifiers_prime_plugin(console=console)
     config = Config()
@@ -1054,6 +1056,8 @@ def run_eval_passthrough(
             job_id=job_id,
             env_path=Path(env_path) if env_path else None,
             upstream_slug=upstream_slug,
+            project_id=project_id,
+            use_active_project=use_active_project,
         )
     except Exception as exc:
         console.print(f"[red]Failed to push results to hub:[/red] {exc}")

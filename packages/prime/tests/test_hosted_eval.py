@@ -1352,6 +1352,43 @@ def test_eval_run_local_sampling_args_passthrough(monkeypatch):
     }
 
 
+def test_eval_run_local_no_project_disables_active_project(monkeypatch):
+    captured = {}
+
+    def fake_run_eval_passthrough(
+        environment,
+        passthrough_args,
+        skip_upload,
+        env_path,
+        project_id=None,
+        use_active_project=True,
+    ):
+        captured["environment"] = environment
+        captured["passthrough_args"] = passthrough_args
+        captured["skip_upload"] = skip_upload
+        captured["env_path"] = env_path
+        captured["project_id"] = project_id
+        captured["use_active_project"] = use_active_project
+
+    monkeypatch.setattr("prime_cli.commands.evals.run_eval_passthrough", fake_run_eval_passthrough)
+
+    result = runner.invoke(
+        app,
+        ["eval", "run", "gsm8k", "--no-project"],
+        env={"PRIME_DISABLE_VERSION_CHECK": "1"},
+    )
+
+    assert result.exit_code == 0, result.output
+    assert captured == {
+        "environment": "gsm8k",
+        "passthrough_args": [],
+        "skip_upload": False,
+        "env_path": None,
+        "project_id": None,
+        "use_active_project": False,
+    }
+
+
 @pytest.mark.parametrize(
     ("extra_args", "expected_flag"),
     [

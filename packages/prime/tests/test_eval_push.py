@@ -9,10 +9,63 @@ from prime_cli.commands.evals import (
     _validate_eval_path,
 )
 from prime_cli.main import app
+from prime_cli.utils.eval_push import push_eval_results_to_hub
 from typer.testing import CliRunner
 from typing_extensions import cast
 
 runner = CliRunner()
+
+
+def test_push_eval_results_no_project_does_not_resolve_active_project(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    output_dir = (
+        tmp_path
+        / "outputs"
+        / "evals"
+        / "simpleqa--openai--gpt-4"
+        / "20260520_120000"
+    )
+    output_dir.mkdir(parents=True)
+    (output_dir / "metadata.json").write_text(json.dumps({"task_type": "qa"}))
+    (output_dir / "results.jsonl").write_text("")
+
+    captured = {}
+
+    class DummyAPIClient:
+        def get(self, _endpoint):
+            return {"data": {"id": "env-123"}}
+
+    class DummyEvalsClient:
+        def __init__(self, _api_client):
+            pass
+
+        def create_evaluation(self, **kwargs):
+            captured.update(kwargs)
+            return {"evaluation_id": "eval-123"}
+
+        def finalize_evaluation(self, evaluation_id, metrics=None):
+            captured["finalized_evaluation_id"] = evaluation_id
+            captured["finalized_metrics"] = metrics
+
+    monkeypatch.setattr("prime_cli.utils.eval_push.APIClient", DummyAPIClient)
+    monkeypatch.setattr("prime_cli.utils.eval_push.EvalsClient", DummyEvalsClient)
+    monkeypatch.setattr(
+        "prime_cli.utils.eval_push.resolve_project_id",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            AssertionError("should not resolve active project")
+        ),
+    )
+
+    push_eval_results_to_hub(
+        env_name="simpleqa",
+        model="openai/gpt-4",
+        job_id="job-123",
+        upstream_slug="owner/simpleqa",
+        use_active_project=False,
+    )
+
+    assert captured["project_id"] is None
+    assert captured["finalized_evaluation_id"] == "eval-123"
 
 
 class TestHasEvalFiles:
@@ -150,7 +203,9 @@ def test_push_eval_forwards_name_override(monkeypatch, tmp_path):
 
     captured = {}
 
-    def fake_push_single_eval(config_path, env_slug, run_id, eval_id, is_public, name):
+    def fake_push_single_eval(
+        config_path, env_slug, run_id, eval_id, is_public, name, project_id=None
+    ):
         captured.update(
             {
                 "config_path": config_path,
@@ -159,6 +214,7 @@ def test_push_eval_forwards_name_override(monkeypatch, tmp_path):
                 "eval_id": eval_id,
                 "is_public": is_public,
                 "name": name,
+                "project_id": project_id,
             }
         )
         return "eval-123"
@@ -182,6 +238,7 @@ def test_push_eval_forwards_name_override(monkeypatch, tmp_path):
         "eval_id": "eval-123",
         "is_public": False,
         "name": "custom eval",
+        "project_id": None,
     }
 
 
